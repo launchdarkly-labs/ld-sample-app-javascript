@@ -1,1 +1,286 @@
-# ld-sample-app-javascript
+# LaunchDarkly Sample App for JavaScript
+
+ToggleWear Mini is a one-page swag store that shows how to use LaunchDarkly
+feature flags and targeting. It is plain JavaScript that runs in the
+browser, with no framework. [Vite](https://vite.dev) serves the page while
+you work on it. There is no server code.
+
+It is meant for learning, so the code is short and uses the simplest form of
+each SDK call.
+
+## What it shows
+
+| Flag key            | Type    | Evaluated in         | What it does                                  |
+| ------------------- | ------- | -------------------- | --------------------------------------------- |
+| `announcementOffer` | String  | Browser (JavaScript) | Picks the message in the bar at the top       |
+| `earlyAccessDrop`   | Boolean | Browser (JavaScript) | Shows or hides the "Early access" section     |
+| `memberPricing`     | Boolean | Browser (JavaScript) | Adds a 15% member discount to product prices  |
+
+Use the **Shop as** menu to switch between five shoppers. Each shopper is a
+LaunchDarkly context with a `role` and a `tier`. Segments group the shoppers
+by those attributes, and the flags target the segments.
+
+| Shopper        | Context key      | `role`      | `tier`     | Segment          |
+| -------------- | ---------------- | ----------- | ---------- | ---------------- |
+| Guest          | `guest`          | `shopper`   | `none`     | none             |
+| Alex Rivera    | `alex-rivera`    | `shopper`   | `gold`     | Gold Members     |
+| Diane Whitaker | `diane-whitaker` | `shopper`   | `platinum` | Platinum Members |
+| Megan Caldwell | `megan-caldwell` | `beta`      | `none`     | Beta Testers     |
+| Chris Donovan  | `chris-donovan`  | `developer` | `none`     | Developers       |
+
+The page updates as soon as you change a flag in LaunchDarkly. There is no
+need to reload.
+
+## Where to look in the code
+
+Everything is in one file, `src/app.js`.
+
+| To learn how to...            | Look at                                    |
+| ----------------------------- | ------------------------------------------ |
+| Build a context               | `buildContext()`                           |
+| Start the JavaScript SDK      | `start()`                                  |
+| Listen for flag changes       | `start()`                                  |
+| Evaluate a flag               | `showAnnouncement()` and `showProducts()`  |
+| Switch to a different context | `switchShopper()`                          |
+
+### A note on listeners
+
+The JavaScript SDK has flag change listeners, and this app uses them
+(`ldClient.on('change:flagKey', ...)`). Each listener draws its part of the
+page again when its flag changes.
+
+### A note on evaluating flags in the browser
+
+All three flags are evaluated in the browser, so anyone can see their values
+and the member prices in the browser's developer tools. That is fine for a
+sample. In a real store, a flag that changes prices is evaluated on a
+server. The other ToggleWear Mini samples, such as
+[ld-sample-app-node](https://github.com/launchdarkly-labs/ld-sample-app-node),
+show how.
+
+## Requirements
+
+* Node.js 22.12 or higher, from [nodejs.org](https://nodejs.org). It comes
+  with npm.
+* A LaunchDarkly account. A free trial or Developer plan is enough.
+* A browser with internet access. The page connects to LaunchDarkly and
+  loads a font from a public CDN.
+
+To check your Node.js version:
+
+```
+node --version
+```
+
+## LaunchDarkly setup
+
+There are two ways to do this. Choose one.
+
+### The quick way: run the setup script
+
+The script creates the segments, the flags and their targeting rules for
+you, and writes your client-side ID to the `.env` file. It needs Python 3 and
+nothing else. macOS with the Xcode command line tools and most Linux
+systems already have it. To check, run `python3 --version`.
+
+1. In LaunchDarkly, open **Account settings**, then **Authorization**, and
+   create an API access token with the **Writer** role. Copy the token.
+2. Clone this repo and run the script from the project folder:
+
+```
+git clone https://github.com/launchdarkly-labs/ld-sample-app-javascript.git
+cd ld-sample-app-javascript
+python3 scripts/setup_launchdarkly.py
+```
+
+The script asks for the token. It creates a project named
+**ToggleWear Mini** and uses its **Test** environment. To use a project you
+already have, add `--project your-project-key`. The script then uses the
+environment with the key `test`. If your project does not have one, also add
+`--environment your-environment-key`.
+
+It is safe to run the script again. It leaves alone anything that already
+exists.
+
+When it is done, go to [App setup](#app-setup). Skip the steps that clone
+the repo and add the key, and do the others.
+
+### The manual way
+
+Do all of these steps in one project and one environment, for example the
+**Test** environment of a new project. Segments and flag rules belong to an
+environment, so use the client-side ID from that same environment later.
+
+#### 1. Create four segments
+
+In **Segments**, choose **Create segment**, then **Rule-based segment**.
+Give each segment one rule. Leave the context kind as `user`.
+
+| Name             | Key                | Rule                               |
+| ---------------- | ------------------ | ---------------------------------- |
+| Developers       | `developers`       | `role` is one of `developer`       |
+| Beta Testers     | `beta-testers`     | `role` is one of `beta`            |
+| Gold Members     | `gold-members`     | `tier` is one of `gold`            |
+| Platinum Members | `platinum-members` | `tier` is one of `platinum`        |
+
+`role` and `tier` will not appear in the attribute menu until the app has
+run once. Type the name and choose to add it.
+
+#### 2. Create three flags
+
+In **Flags**, choose **Create flag**. For every flag:
+
+* Use the exact key shown. LaunchDarkly suggests a key based on the name, so
+  edit the key before you save. Keys cannot be changed later.
+* Check **SDKs using Client-side ID** under *Client-side SDK availability*.
+  Without it, the browser cannot see the flag.
+
+**Announcement Offer**
+
+| Setting    | Value                                                     |
+| ---------- | --------------------------------------------------------- |
+| Key        | `announcementOffer`                                       |
+| Type       | String                                                    |
+| Variations | `free-shipping`, `first-order-discount`, `member-message` |
+
+**Early Access Drop**
+
+| Setting    | Value             |
+| ---------- | ----------------- |
+| Key        | `earlyAccessDrop` |
+| Type       | Boolean           |
+| Variations | `true`, `false`   |
+
+**Member Pricing**
+
+| Setting    | Value           |
+| ---------- | --------------- |
+| Key        | `memberPricing` |
+| Type       | Boolean         |
+| Variations | `true`, `false` |
+
+#### 3. Add targeting rules
+
+Open each flag, add the rule, set the default rule, turn the flag **On**,
+then choose **Review and save**.
+
+| Flag                | Rule                                                                           | Default rule            | When off                |
+| ------------------- | ------------------------------------------------------------------------------ | ----------------------- | ----------------------- |
+| `announcementOffer` | Context is in segment Gold Members or Platinum Members: serve `member-message` | serve `free-shipping`   | serve `free-shipping`   |
+| `earlyAccessDrop`   | Context is in segment Beta Testers or Developers: serve `true`                 | serve `false`           | serve `false`           |
+| `memberPricing`     | Context is in segment Gold Members or Platinum Members: serve `true`           | serve `false`           | serve `false`           |
+
+The `first-order-discount` variation is not used by a rule. It is there for
+you to try: make it the default rule and watch the bar change.
+
+The app still runs if a flag is missing. It uses the fallback value in the
+code instead.
+
+#### 4. Copy your client-side ID
+
+Choose the project and environment you used above. Open the environment's
+keys (press Cmd+K or Ctrl+K and search for "copy SDK key") and copy the
+**Client-side ID**. It is a 24 character ID, and it is safe to send to
+browsers.
+
+Do not use the SDK key. It is a secret for server apps, and this app has no
+server.
+
+## App setup
+
+If you ran the setup script, you have already cloned the repo and added the
+key. Do the other steps here.
+
+Clone this repo locally
+
+```
+git clone https://github.com/launchdarkly-labs/ld-sample-app-javascript.git
+cd ld-sample-app-javascript
+```
+
+Install libraries
+
+```
+npm install
+```
+
+Add your LaunchDarkly client-side ID
+
+Copy `.env.example` to `.env`:
+
+```
+cp .env.example .env
+```
+
+In the `.env` file, replace the fake value with your client-side ID:
+
+```
+VITE_LD_CLIENT_KEY=your-client-side-id
+```
+
+The name must start with `VITE_`. Vite only gives the browser the values
+whose names start that way.
+
+The `.env` file is in `.gitignore`, so it will not be committed. You can
+also set `VITE_LD_CLIENT_KEY` as a normal environment variable instead of
+using a `.env` file.
+
+## Run
+
+To run the site:
+
+```
+npm run dev
+```
+
+When it is ready you will see lines from Vite like these:
+
+```
+  VITE v8.4.4  ready in 500 ms
+
+  ➜  Local:   http://localhost:3000/
+  ➜  Network: http://192.168.1.20:3000/
+```
+
+In your browser, navigate to:
+
+```
+http://localhost:3000
+```
+
+If you change a file in `src`, Vite reloads the page for you. There is no
+need to stop the server. If you change the `.env` file, Vite restarts by
+itself.
+
+Press Ctrl+C to stop the server.
+
+`npm run dev` is for working on your own computer. To make the files for a
+real web server, run `npm run build`. They go in the `dist` folder.
+
+## Try it
+
+1. Choose **Megan Caldwell** in the **Shop as** menu. The Early access
+   section appears, because she is in the Beta Testers segment.
+2. Choose **Alex Rivera**. The announcement changes and prices show a member
+   discount, because he is in the Gold Members segment.
+3. In LaunchDarkly, change the default rule of `announcementOffer` to serve
+   `first-order-discount` and save. Watch the bar change for the Guest
+   shopper and a new line appear in the **Change listener log**.
+
+The log also gets new lines when you switch shoppers. The listeners run
+whenever a flag value changes for the current context, whatever the cause.
+
+## Troubleshooting
+
+| Problem                                      | Fix                                                                                                     |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| The setup script says `CERTIFICATE_VERIFY_FAILED` | Your Python cannot check web certificates. This happens with Python from python.org on macOS. Open the Python folder in **Applications** and run **Install Certificates.command**, or run the script with `/usr/bin/python3`. |
+| `vite: command not found`                   | Run `npm install`.                                                                                      |
+| The bar at the top says `VITE_LD_CLIENT_KEY is not set` | Create the `.env` file in the project folder. Check that the name starts with `VITE_`.                 |
+| Browser console says `LaunchDarkly did not initialize` | The client-side ID is wrong. Copy it again. Make sure it is the client-side ID, not the SDK key or mobile key. |
+| A flag never changes in the browser          | Check **SDKs using Client-side ID** on that flag, and check the flag key matches exactly.               |
+| Switching shoppers changes nothing           | Check the flag is **On** and the segments are in the same environment as your client-side ID.           |
+| `Port 3000 is already in use`                | Another program is using the port. Stop the other program, or change `PORT` near the top of `vite.config.js`. |
+| `Found another Vite dev process for this project` | The app is already running in another terminal. Use that one, or stop it first.                    |
+
+Enjoy!
