@@ -6,6 +6,8 @@
 //   3. Listening for flag changes        -> start()
 //   4. Reading flag values               -> showAnnouncement(), showEarlyAccess(), showProducts()
 //   5. Switching to a different context  -> switchShopper()
+//   6. Finding out why a flag has its value -> showFlags(), describeReason()
+//   7. Sending a custom event            -> addToCart()
 
 import { createClient } from '@launchdarkly/js-client-sdk';
 
@@ -84,7 +86,11 @@ async function start() {
 
     // Create the client. It does nothing until start() is called, so
     // there is time to add the listeners first.
-    ldClient = createClient(clientSideId, buildContext(SHOPPERS[0]));
+    // withReasons asks LaunchDarkly to also send the reason for each flag
+    // value. The SDK leaves reasons out unless you ask.
+    ldClient = createClient(clientSideId, buildContext(SHOPPERS[0]), {
+        withReasons: true,
+    });
 
     // Listen for flag changes. Each listener runs when someone changes that
     // flag in LaunchDarkly and the change affects the current context.
@@ -184,8 +190,30 @@ function productCard(product) {
             <img src="/img/${product.image}" alt="${product.name}">
             <h3>${product.name}</h3>
             <p>${price}</p>
+            <button type="button" data-product="${product.name}">Add to cart</button>
         </article>`;
 }
+
+// --- Custom event: add-to-cart ----------------------------------------------
+
+// Send a custom event to LaunchDarkly for the current shopper. The second
+// argument is extra data to keep with the event. Metrics count custom
+// events, so you can measure what a flag change does.
+function addToCart(product) {
+    ldClient.track('add-to-cart', { product: product });
+
+    const item = document.createElement('li');
+    item.textContent = `${new Date().toLocaleTimeString()}  add-to-cart: ${product}`;
+    document.getElementById('event-log').prepend(item);
+}
+
+// One listener for every "Add to cart" button, including buttons that are
+// drawn later.
+document.addEventListener('click', (event) => {
+    if (event.target.dataset.product) {
+        addToCart(event.target.dataset.product);
+    }
+});
 
 // --- "What LaunchDarkly sees" panel -----------------------------------------
 
@@ -194,14 +222,41 @@ function showContext() {
 }
 
 function showFlags() {
+    // stringVariation() and boolVariation() give only the value. The
+    // "Detail" calls also give the reason for the value, such as which rule
+    // matched.
+    const announcementOffer = ldClient.stringVariationDetail('announcementOffer', 'free-shipping');
+    const earlyAccessDrop = ldClient.boolVariationDetail('earlyAccessDrop', false);
+    const memberPricing = ldClient.boolVariationDetail('memberPricing', false);
+
     const rows = [
-        ['announcementOffer', ldClient.stringVariation('announcementOffer', 'free-shipping')],
-        ['earlyAccessDrop', ldClient.boolVariation('earlyAccessDrop', false)],
-        ['memberPricing', ldClient.boolVariation('memberPricing', false)],
+        ['announcementOffer', announcementOffer.value, announcementOffer.reason],
+        ['earlyAccessDrop', earlyAccessDrop.value, earlyAccessDrop.reason],
+        ['memberPricing', memberPricing.value, memberPricing.reason],
     ];
     document.getElementById('flag-view').innerHTML = rows
-        .map(([key, value]) => `<tr><td>${key}</td><td>${value}</td><td>Browser (JavaScript)</td></tr>`)
+        .map(([key, value, reason]) =>
+            `<tr><td>${key}</td><td>${value}</td><td>Browser (JavaScript)</td><td>${describeReason(reason)}</td></tr>`)
         .join('');
+}
+
+// A reason looks like { kind: 'RULE_MATCH', ruleIndex: 0, ruleId: '...' }.
+// The kinds you will see most are:
+//   OFF          the flag is off
+//   FALLTHROUGH  the flag is on, and no rule matched: the default rule
+//   RULE_MATCH   a targeting rule matched
+//   ERROR        the flag could not be evaluated, so you got the fallback
+function describeReason(reason) {
+    if (!reason) {
+        return '';
+    }
+    if (reason.kind === 'RULE_MATCH') {
+        return `RULE_MATCH (rule ${reason.ruleIndex + 1})`;
+    }
+    if (reason.kind === 'ERROR') {
+        return `ERROR (${reason.errorKind})`;
+    }
+    return reason.kind;
 }
 
 // `changedKeys` is the list of flag keys that have new data.
